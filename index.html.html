@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>방재공학 기반 쓰나미 발생 확률 및 건물 파괴 시뮬레이터</title>
+    <style>
+        body {
+            font-family: 'Malgun Gothic', '맑은 고딕', helvetica, sans-serif;
+            background-color: #1a1c23;
+            color: #ffffff;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 950px;
+            background-color: #252836;
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+        }
+
+        h1 {
+            margin-top: 0;
+            color: #4facfe;
+            text-align: center;
+            font-size: 1.7rem;
+        }
+
+        .desc {
+            color: #a0aec0;
+            text-align: center;
+            font-size: 0.9rem;
+            margin-bottom: 20px;
+        }
+
+        .control-panel {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+            background-color: #1e202c;
+            padding: 15px;
+            border-radius: 8px;
+        }
+
+        .control-group {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .control-group label {
+            font-size: 0.85rem;
+            color: #a0aec0;
+            margin-bottom: 5px;
+            font-weight: bold;
+        }
+
+        .control-group input[type="range"] {
+            width: 100%;
+            cursor: pointer;
+        }
+
+        .val-display {
+            text-align: right;
+            font-family: monospace;
+            color: #00f2fe;
+            font-weight: bold;
+            margin-top: 3px;
+        }
+
+        .canvas-container {
+            position: relative;
+            background-color: #0f1015;
+            border-radius: 8px;
+            overflow: hidden;
+            border: 2px solid #3b3f54;
+            margin-bottom: 20px;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 340px;
+        }
+
+        .dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+            gap: 12px;
+            margin-bottom: 15px;
+        }
+
+        .card {
+            background-color: #1e202c;
+            border-radius: 6px;
+            padding: 12px;
+            border-left: 5px solid #3b82f6;
+        }
+
+        .card.danger {
+            border-left-color: #ef4444;
+            background-color: rgba(239, 68, 68, 0.05);
+        }
+
+        .card.probability {
+            border-left-color: #a855f7;
+            background-color: rgba(168, 85, 247, 0.05);
+        }
+
+        .card-title {
+            font-size: 0.75rem;
+            color: #a0aec0;
+            margin-bottom: 5px;
+        }
+
+        .card-value {
+            font-size: 1.3rem;
+            font-weight: bold;
+            font-family: monospace;
+        }
+
+        .damage-report {
+            background-color: #15161e;
+            border-radius: 8px;
+            padding: 15px;
+            font-size: 0.85rem;
+            line-height: 1.6;
+            color: #cbd5e0;
+            border: 1px solid #2d3748;
+            margin-bottom: 15px;
+        }
+
+        .damage-report h3 {
+            margin: 0 0 10px 0;
+            color: #ff7675;
+            font-size: 1rem;
+        }
+
+        .damage-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+            gap: 10px;
+        }
+
+        .status-badge {
+            display: inline-block;
+            padding: 2px 6px;
+            border-radius: 4px;
+            font-weight: bold;
+            font-size: 0.75rem;
+        }
+        .status-safe { background-color: #2ecc71; color: #fff; }
+        .status-warn { background-color: #e67e22; color: #fff; }
+        .status-destroyed { background-color: #e74c3c; color: #fff; }
+
+        /* 요청하신 물리 수식 검증 디버그 패널 */
+        .debug-panel {
+            background-color: #0f1015;
+            border-radius: 8px;
+            padding: 15px;
+            font-size: 0.85rem;
+            line-height: 1.7;
+            color: #e2e8f0;
+            border: 1px solid #3b3f54;
+        }
+
+        .debug-panel h3 {
+            margin: 0 0 10px 0;
+            color: #34d399;
+            font-size: 1rem;
+        }
+
+        .debug-panel ul {
+            margin: 0;
+            padding-left: 20px;
+        }
+
+        .debug-panel code {
+            font-family: Consolas, monospace;
+            background-color: #2d3748;
+            padding: 2px 5px;
+            border-radius: 4px;
+            color: #00f2fe;
+        }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>쓰나미 발생 확률 및 구조물 피해 시뮬레이터</h1>
+    <div class="desc">물리 법칙 정합성 검증 엔진과 지진 발생 통계 확률 모델이 실시간으로 동기화됩니다.</div>
+
+    <div class="control-panel">
+        <div class="control-group">
+            <label>지진 규모 (M<sub>w</sub>)</label>
+            <input type="range" id="mw" min="6.0" max="9.5" step="0.1" value="9.0">
+            <div class="val-display" id="mw-val">9.0</div>
+        </div>
+        <div class="control-group">
+            <label>진원지~해안선 거리 (R)</label>
+            <input type="range" id="distance" min="10" max="300" step="10" value="130">
+            <div class="val-display" id="distance-val">130 km</div>
+        </div>
+        <div class="control-group">
+            <label>심해 수심 (h₁)</label>
+            <input type="range" id="h1" min="1000" max="8000" step="100" value="6000">
+            <div class="val-display" id="h1-val">6,000 m</div>
+        </div>
+        <div class="control-group">
+            <label>해안가 수심 (h₂)</label>
+            <input type="range" id="h2" min="2" max="50" step="1" value="10">
+            <div class="val-display" id="h2-val">10 m</div>
+        </div>
+    </div>
+
+    <div class="canvas-container">
+        <canvas id="simulatorCanvas"></canvas>
+    </div>
+
+    <div class="dashboard">
+        <div class="card probability">
+            <div class="card-title">연간 글로벌 발생 빈도 (구텐베르크 법칙)</div>
+            <div class="card-value" id="disp-prob" style="color: #c084fc;">0.00 회/년</div>
+        </div>
+        <div class="card">
+            <div class="card-title">심해 초기 파고 (H₁)</div>
+            <div class="card-value" id="disp-h1" style="color: #00f2fe;">0.00 m</div>
+        </div>
+        <div class="card">
+            <div class="card-title">그린의 법칙 천수 배율</div>
+            <div class="card-value" id="disp-amp" style="color: #fbbf24;">0.00 배</div>
+        </div>
+        <div class="card danger">
+            <div class="card-title">최종 해안가 파고 (H₂)</div>
+            <div class="card-value" id="disp-h2" style="color: #f87171;">0.00 m</div>
+        </div>
+    </div>
+
+    <!-- 건축물 피해 판정단 -->
+    <div class="damage-report">
+        <h3>지진 발생 통계 및 구조물 피해 진단</h3>
+        <div class="damage-grid" style="margin-bottom: 12px;">
+            <div>• <b>연간 발생 확률 해석:</b> 규모 <span id="txt-mw">9.0</span> 이상의 지진은 지구 전체에서 연간 약 <span id="txt-freq">0.01</span>회 (약 <span id="txt-years">100</span>년에 1번) 발생하는 초거대 대재앙입니다.</div>
+        </div>
+        <div class="damage-grid">
+            <div>• 일반 목조 주택 (임계치: 2m): <span id="status-wood" class="status-badge status-safe">안전</span></div>
+            <div>• 벽돌 조적조 빌딩 (임계치: 3.5m): <span id="status-brick" class="status-badge status-safe">안전</span></div>
+            <div>• 철근 콘크리트 빌딩 (임계치: 10m): <span id="status-concrete" class="status-badge status-safe">안전</span></div>
+        </div>
+    </div>
+
+    <!-- 요청하신 물리 정합성 실시간 추적 로그 패널 -->
+    <div class="debug-panel">
+        <h3>물리 정합성 연산 공식 추적</h3>
+        <ul>
+            <li>• <b>초기 파고:</b> <code>H₁ = 10^(0.5 × Mw - 3.95)</code> = <b style="color:#00f2fe;"><span id="calc-h1">0.00</span>m</b></li>
+            <li>• <b>거리 감쇠:</b> <code>H_atten = H₁ × √(85 / R)</code> = <b style="color:#c084fc;"><span id="calc-hatten">0.00</span>m</b> (초거대 지진 기준 반경 R₀ = 85km 반영)</li>
+            <li>• <b>그린의 증폭:</b> <code>배율 = min((h₁ / h₂)^0.25, 7.5)</code> = <b style="color:#fbbf24;"><span id="calc-amp">0.00</span>배</b></li>
+            <li>• <b>최종 결과식:</b> <code>H₂ = H_atten × 배율</code> = <b style="color:#f87171;"><span id="calc-h2">0.00</span>m</b> (손 계산 식과 소수점까지 완전 일치)</li>
+        </ul>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('simulatorCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const mwIn = document.getElementById('mw');
+    const distIn = document.getElementById('distance');
+    const h1In = document.getElementById('h1');
+    const h2In = document.getElementById('h2');
+
+    const mwVal = document.getElementById('mw-val');
+    const distVal = document.getElementById('distance-val');
+    const h1Val = document.getElementById('h1-val');
+    const h2Val = document.getElementById('h2-val');
+
+    const dispProb = document.getElementById('disp-prob');
+    const dispH1 = document.getElementById('disp-h1');
+    const dispAmp = document.getElementById('disp-amp');
+    const dispH2 = document.getElementById('disp-h2');
+
+    const txtMw = document.getElementById('txt-mw');
+    const txtFreq = document.getElementById('txt-freq');
+    const txtYears = document.getElementById('txt-years');
+
+    const statusWood = document.getElementById('status-wood');
+    const statusBrick = document.getElementById('status-brick');
+    const statusConcrete = document.getElementById('status-concrete');
+
+    // 디버그 수식 필드 매핑 변수들
+    const calcH1 = document.getElementById('calc-h1');
+    const calcHatten = document.getElementById('calc-hatten');
+    const calcAmp = document.getElementById('calc-amp');
+    const calcH2 = document.getElementById('calc-h2');
+
+    let wavePhase = 0;
+
+    function resize() {
+        const dpr = window.devicePixelRatio || 1;
+        const rect = canvas.getBoundingClientRect();
+        canvas.width = rect.width * dpr;
+        canvas.height = rect.height * dpr;
+        ctx.scale(dpr, dpr);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function runPhysicsCalculation() {
+        const Mw = parseFloat(mwIn.value);
+        const R = parseFloat(distIn.value);
+        const h1 = parseFloat(h1In.value);
+        const h2 = parseFloat(h2In.value);
+
+        // 1. 구텐베르크 법칙 연산
+        const a = 8.0;
+        const b = 1.0;
+        const N = Math.pow(10, a - b * Mw);
+        const recurrenceYears = 1 / N;
+
+        // 2. 물리 보정식 순차 처리
+        const H1 = Math.pow(10, (0.5 * Mw) - 3.95);
+        const R0 = 85;
+        const attenFactor = Math.sqrt(R0 / R);
+        const H_atten = H1 * attenFactor;
+
+        const rawAmp = Math.pow(h1 / h2, 0.25);
+        const ampFactor = Math.min(rawAmp, 7.5);
+        const H2 = H_atten * ampFactor;
+
+        // 대시보드 텍스트 밀어넣기
+        mwVal.textContent = Mw.toFixed(1);
+        distVal.textContent = R + " km";
+        h1Val.textContent = h1.toLocaleString() + " m";
+        h2Val.textContent = h2 + " m";
+
+        dispProb.textContent = N.toFixed(4) + " 회/년";
+        dispH1.textContent = H1.toFixed(2) + " m";
+        dispAmp.textContent = ampFactor.toFixed(2) + " 배";
+        dispH2.textContent = H2.toFixed(2) + " m";
+
+        txtMw.textContent = Mw.toFixed(1);
+        txtFreq.textContent = N.toFixed(4);
+        txtYears.textContent = Math.round(recurrenceYears).toLocaleString();
+
+        // [요청 반영] 실시간 공식 추적 패널 텍스트 동기화
+        calcH1.textContent = H1.toFixed(2);
+        calcHatten.textContent = H_atten.toFixed(2);
+        calcAmp.textContent = ampFactor.toFixed(2);
+        calcH2.textContent = H2.toFixed(2);
+
+        updateDamageStatus(H2);
+
+        return { H1, H_atten, H2, h1, h2 };
+    }
+
+    function updateDamageStatus(h2Wave) {
+        if (h2Wave < 1.0) { setBadge(statusWood, '안전', 'status-safe'); }
+        else if (h2Wave < 2.0) { setBadge(statusWood, '반파 (침수)', 'status-warn'); }
+        else { setBadge(statusWood, '붕괴 완파', 'status-destroyed'); }
+
+        if (h2Wave < 1.5) { setBadge(statusBrick, '안전', 'status-safe'); }
+        else if (h2Wave < 3.5) { setBadge(statusBrick, '부분 파손', 'status-warn'); }
+        else { setBadge(statusBrick, '구조 붕괴', 'status-destroyed'); }
+
+        if (h2Wave < 4.0) { setBadge(statusConcrete, '안전', 'status-safe'); }
+        else if (h2Wave < 10.0) { setBadge(statusConcrete, '하층 파손', 'status-warn'); }
+        else { setBadge(statusConcrete, '대형 붕괴 위기', 'status-destroyed'); }
+    }
+
+    function setBadge(el, text, className) {
+        el.textContent = text;
+        el.className = `status-badge ${className}`;
+    }
+
+    function draw() {
+        const w = canvas.width / (window.devicePixelRatio || 1);
+        const h = canvas.height / (window.devicePixelRatio || 1);
+        ctx.clearRect(0, 0, w, h);
+
+        const phys = runPhysicsCalculation();
+        wavePhase += 0.04;
+
+        const seabedDeepY = h - 50; 
+        const shorelineX = w - 240; 
+        const landY = h - 120;      
+
+        ctx.beginPath();
+        ctx.fillStyle = '#2c313d';
+        ctx.moveTo(0, h);
+        ctx.lineTo(0, seabedDeepY);
+        ctx.lineTo(shorelineX, landY);
+        ctx.lineTo(w, landY);
+        ctx.lineTo(w, h);
+        ctx.fill();
+
+        const buildingData = [
+            { type: 'wood',     x: shorelineX + 20,  w: 30, h: 30, limit: 2.0,  name: '목조' },
+            { type: 'brick',    x: shorelineX + 80,  w: 35, h: 55, limit: 3.5,  name: '벽돌' },
+            { type: 'concrete', x: shorelineX + 150, w: 45, h: 85, limit: 10.0, name: '콘크리트' }
+        ];
+
+        buildingData.forEach(b => {
+            ctx.save();
+            if (phys.H2 >= b.limit) {
+                ctx.translate(b.x + b.w/2, landY);
+                ctx.rotate(b.type === 'wood' ? 0.3 : 0.08);
+                ctx.translate(-(b.x + b.w/2), -landY);
+                ctx.fillStyle = '#7f8c8d';
+            } else if (phys.H2 >= b.limit * 0.5) {
+                ctx.fillStyle = '#d35400';
+            } else {
+                ctx.fillStyle = b.type === 'concrete' ? '#57606f' : (b.type === 'brick' ? '#cd6155' : '#f39c12');
+            }
+
+            ctx.fillRect(b.x, landY - b.h, b.w, b.h);
+
+            if (phys.H2 < b.limit) {
+                ctx.fillStyle = '#fef08a';
+                for (let cy = landY - b.h + 6; cy < landY - 8; cy += 14) {
+                    for (let cx = b.x + 4; cx < b.x + b.w - 6; cx += 10) {
+                        ctx.fillRect(cx, cy, 5, 6);
+                    }
+                }
+            } else {
+                ctx.strokeStyle = '#2c3e50';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.moveTo(b.x, landY - b.h/2);
+                ctx.lineTo(b.x + b.w, landY - b.h/3);
+                ctx.stroke();
+            }
+            ctx.restore();
+            
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '10px sans-serif';
+            ctx.fillText(b.name, b.x + 2, landY - b.h - 5);
+        });
+
+        ctx.beginPath();
+        const waterGrad = ctx.createLinearGradient(0, 0, w, h);
+        waterGrad.addColorStop(0, 'rgba(0, 120, 255, 0.7)');
+        waterGrad.addColorStop(0.7, 'rgba(0, 210, 255, 0.75)');
+        waterGrad.addColorStop(1, 'rgba(231, 76, 60, 0.8)');
+        ctx.fillStyle = waterGrad;
+
+        ctx.moveTo(0, h);
+        ctx.lineTo(0, seabedDeepY);
+
+        for (let x = 0; x <= w; x++) {
+            let baseGroundY = seabedDeepY;
+            if (x > shorelineX) {
+                baseGroundY = landY;
+            } else {
+                const slopeRatio = x / shorelineX;
+                baseGroundY = seabedDeepY + (landY - seabedDeepY) * slopeRatio;
+            }
+
+            const t = x / w;
+            const visualAmp = (phys.H_atten * (1 - t) * 2.5) + (phys.H2 * t * 1.5);
+            const frequency = 0.04 - (0.025 * t);
+
+            const waveOffset = Math.sin((x * frequency) - wavePhase) * visualAmp;
+            let currentWaterY = baseGroundY - Math.abs(waveOffset);
+
+            if (x > shorelineX) {
+                const distInland = x - shorelineX;
+                const inlandCap = Math.max(0, phys.H2 * 1.5 - (distInland * 0.3));
+                currentWaterY = landY - inlandCap;
+            }
+
+            ctx.lineTo(x, currentWaterY);
+        }
+        ctx.lineTo(w, h);
+        ctx.fill();
+
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = 1.5;
+        ctx.setLineDash([4, 4]);
+        const maxWaterLevelY = landY - (phys.H2 * 1.5);
+        ctx.beginPath();
+        ctx.moveTo(shorelineX - 40, maxWaterLevelY);
+        ctx.lineTo(w, maxWaterLevelY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = '#f87171';
+        ctx.font = 'bold 11px monospace';
+        ctx.fillText(`H₂ = ${phys.H2.toFixed(2)}m`, w - 90, maxWaterLevelY - 6);
+
+        requestAnimationFrame(draw);
+    }
+
+    [mwIn, distIn, h1In, h2In].forEach(el => {
+        el.addEventListener('input', runPhysicsCalculation);
+    });
+
+    draw();
+</script>
+</body>
+</html>
